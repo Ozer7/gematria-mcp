@@ -1,0 +1,9 @@
+{
+  "name": "gematria-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // global_fetch_strictly_public lets this Worker call the API Worker over its public URL.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "vars": { "API_KEY": "MCON_368" } // API_URL is set at deploy time
+}

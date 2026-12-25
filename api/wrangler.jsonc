@@ -1,0 +1,8 @@
+{
+  "name": "gematria-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  // The class key is public in the assignment, so it is a plain variable. DATABASE_URL is a secret.
+  "vars": { "API_KEY": "MCON_368" }
+}

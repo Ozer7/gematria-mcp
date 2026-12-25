@@ -1,0 +1,47 @@
+name: Deploy
+# Run by hand from the Actions tab.
+# Secrets: DATABASE_URL, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.  Variables: API_URL, MCP_URL (ending in /mcp)
+on:
+  workflow_dispatch:
+    inputs:
+      load_database: { description: Rebuild the index and reload the database, type: boolean, default: false }
+permissions: { contents: read }
+concurrency: deploy
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+jobs:
+  database:
+    if: inputs.load_database
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: openscriptures/morphhb, ref: db6c5c9b46b8f39346f10915ddb1a70dcd429901, path: morphhb }
+      - run: python3 indexer/build_index.py morphhb/wlc data
+      - run: indexer/load.sh data
+        env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}" }
+  deploy:
+    needs: database
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: API
+        working-directory: api
+        env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}" }
+        run: |
+          npm ci && npm run check
+          npx wrangler deploy
+          printf %s "$DATABASE_URL" | npx wrangler secret put DATABASE_URL
+      - name: MCP server
+        working-directory: mcp
+        env: { API_URL: "${{ vars.API_URL }}" }
+        run: |
+          npm ci && npm run check
+          npx wrangler deploy --var "API_URL:$API_URL"
+      - name: Test the live servers
+        env: { API: "${{ vars.API_URL }}", MCP: "${{ vars.MCP_URL }}" }
+        run: sleep 20 && node test.mjs
