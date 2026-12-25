@@ -1,7 +1,11 @@
 name: Deploy
-# Run by hand from the Actions tab.
+# Runs on every push to main that changes code, or by hand from the Actions tab.
+# Put [load] in the commit message to rebuild the index and reload the database too.
 # Secrets: DATABASE_URL, CLOUDFLARE_API_TOKEN
 on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
   workflow_dispatch:
     inputs:
       load_database: { description: Rebuild the index and reload the database, type: boolean, default: false }
@@ -11,7 +15,7 @@ env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 jobs:
   database:
-    if: inputs.load_database
+    if: inputs.load_database || contains(github.event.head_commit.message, '[load]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
