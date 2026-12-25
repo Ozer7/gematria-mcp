@@ -46,4 +46,4 @@ jobs:
           npx wrangler deploy
       - name: Test the live servers
         env: { API: "https://gematria-api.oriel101zer.workers.dev", MCP: "https://gematria-mcp.oriel101zer.workers.dev/mcp" }
-        run: sleep 20 && node test.mjs
+        run: sleep 75 && node test.mjs   # Cloudflare takes a moment to move every location to the new version
