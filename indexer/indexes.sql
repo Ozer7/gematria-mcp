@@ -1,5 +1,6 @@
 CREATE UNIQUE INDEX ON verses (book, chapter, verse);
 CREATE INDEX ON verses (first_letter, last_letter);
+CREATE INDEX ON verses (parsha);
 CREATE INDEX ON occurrences (text_id);
 CREATE INDEX ON texts (standard);
 CREATE INDEX ON texts (gadol);

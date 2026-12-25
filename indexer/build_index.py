@@ -7,7 +7,7 @@ Writes tab-separated files ready for Postgres COPY:
   occurrences.tsv  one row per whole verse and per 1- to 5-word sequence, everywhere it occurs
   texts.tsv        one row per distinct text, with every gematria method and its frequency
 """
-import re, sys, unicodedata
+import json, re, sys, unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -34,10 +34,14 @@ VALUES.update({"ך":20,"ם":40,"ן":50,"ף":80,"ץ":90})
 gem = lambda s: sum(VALUES.get(c, 0) for c in s)
 letters = lambda s: re.sub(r"[^א-ת]", "", unicodedata.normalize("NFKD", s))
 
+JOINING = set(map(chr, range(0x5a2, 0x5ad)))                          # conjunctive te'amim
+PAUSING = set(map(chr, [*range(0x591, 0x5a2), 0x5ad, 0x5ae]))         # disjunctive te'amim
+
 def verse_words(verse):
     """Written text (ksiv) only: <note> holds the kri and editorial notes, so skip it.
-    Every <w> is its own word, so words joined by a maqaf are already separate."""
-    words, display = [], []
+    Every <w> is its own word, so words joined by a maqaf are already separate.
+    joined[i] is True when a maqaf or a joining accent ties word i to the next word."""
+    words, display, joined = [], [], []
     def walk(node):
         for el in node:
             if el.tag == NS + "note":
@@ -46,12 +50,15 @@ def verse_words(verse):
                 raw = "".join(el.itertext()).replace("/", "").strip()
                 if letters(raw):
                     words.append(letters(raw)); display.append(raw)
+                    joined.append(bool(JOINING & set(raw)) and not PAUSING & set(raw))
             elif el.tag == NS + "seg" and el.get("type") == "x-maqqef":
-                if display: display[-1] += "־"
+                if display: display[-1] += "־"; joined[-1] = True
+            elif el.tag == NS + "seg" and el.get("type") == "x-paseq":
+                if joined: joined[-1] = False
             else:
                 walk(el)
     walk(verse)
-    return words, re.sub("־ ", "־", " ".join(display))
+    return words, re.sub("־ ", "־", " ".join(display)), joined
 
 BASE = str.maketrans("ךםןףץ", "כמנפצ")
 ALEF = "אבגדהוזחטיכלמנסעפצקרשת"
@@ -74,34 +81,50 @@ MAX_WORDS = 5   # the assignment needs 1-3; 4 and 5 are extra
 
 def main(src, out):
     src, out = Path(src), Path(out); out.mkdir(parents=True, exist_ok=True)
+    here = Path(__file__).parent / "sources"
+    english = {}
+    for line in open(here/"jps1917.tsv", encoding="utf-8"):
+        b, c, v, t = line.rstrip("\n").split("\t"); english[b, int(c), int(v)] = t
+    starts = {(p["book"], *map(int, p["start"].split(":"))): p["name"]
+              for p in json.load(open(here/"parshiyot.json", encoding="utf-8"))}
+    parsha = None; seen = 0
     vid = 0; counts = {}
-    texts = {}      # text -> [id, words, is_verse, occurrences, first verse, first position]
+    texts = {}      # text -> [id, words, is_verse, occurrences, first verse, first position, natural occurrences]
     with open(out/"verses.tsv","w",encoding="utf-8",newline="\n") as fv, \
          open(out/"occurrences.tsv","w",encoding="utf-8",newline="\n") as fo:
         for order,(f,en,he,sec) in enumerate(BOOKS,1):
             for v in ET.parse(src/f"{f}.xml").getroot().iter(NS+"verse"):
                 _, ch, vs = v.get("osisID").split(".")
-                words, display = verse_words(v)
+                words, display, joined = verse_words(v)
                 if not words:
                     print("no words:", v.get("osisID")); continue
                 vid += 1
                 text = " ".join(words)
+                at = (en, int(ch), int(vs))
+                if sec != "Torah": parsha = None
+                elif at in starts: parsha = starts[at]; seen += 1
                 fv.write("\t".join(map(str,(vid,order,en,he,sec,ch,vs,text,display,gem(text),len(words),
-                    words[0][0].translate(BASE),words[-1][-1].translate(BASE))))+"\n")
+                    words[0][0].translate(BASE),words[-1][-1].translate(BASE),
+                    "".join(w[0] for w in words).translate(BASE),"".join(w[-1] for w in words).translate(BASE),
+                    english[at] or "\\N", parsha or "\\N")))+"\n")
                 rows = [(True, len(words), 1, text)]
                 for n in range(1, MAX_WORDS+1):
                     rows += [(False, n, i+1, " ".join(words[i:i+n])) for i in range(len(words)-n+1)]
                 for whole, n, pos, t in rows:
                     k = "verse" if whole else n; counts[k] = counts.get(k,0)+1
-                    e = texts.setdefault(t, [len(texts)+1, n, False, 0, vid, pos])
+                    e = texts.setdefault(t, [len(texts)+1, n, False, 0, vid, pos, 0])
                     e[2] |= whole
                     # a short verse is also an n-word sequence: count that place once
-                    if not (whole and n <= MAX_WORDS): e[3] += 1
+                    if not (whole and n <= MAX_WORDS):
+                        e[3] += 1
+                        # natural: the te'amim do not tie its last word to the next word
+                        e[6] += n == 1 or not joined[pos+n-2]
                     fo.write(f"{vid}\t{e[0]}\t{'t' if whole else 'f'}\t{n}\t{pos}\t{t}\t{gem(t)}\n")
     with open(out/"texts.tsv","w",encoding="utf-8",newline="\n") as ft:
-        for t,(i,n,whole,occ,fv_,fp_) in texts.items():
-            ft.write("\t".join(map(str,(i,t,n,'t' if whole else 'f',occ,fv_,fp_,gem(t),*methods(t))))+"\n")
+        for t,(i,n,whole,occ,fv_,fp_,nat) in texts.items():
+            ft.write("\t".join(map(str,(i,t,n,'t' if whole else 'f',occ,fv_,fp_,'t' if nat*2 >= occ else 'f',gem(t),*methods(t))))+"\n")
     print("verses", vid, "rows", sum(counts.values()), "by length", counts, "distinct texts", len(texts))
+    assert seen == 54, "parsha starts"
     assert vid == 23213 and counts[1] == 305507, "source text changed"
 
 if __name__ == "__main__":
