@@ -1,6 +1,7 @@
 {
   "name": "gematria-api",
   "main": "src/index.ts",
+  "account_id": "7a51307e2ff02bceb5c326a34f5d0d45",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   // The class key is public in the assignment, so it is a plain variable. DATABASE_URL is a secret.

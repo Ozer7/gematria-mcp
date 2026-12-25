@@ -4,8 +4,8 @@ Look up any number, Hebrew word or name across all of Tanach, from a REST API or
 
 | | URL |
 |---|---|
-| MCP server | `__MCP_URL__` |
-| REST API | `__API_URL__` |
+| MCP server | `https://gematria-mcp.oriel101zer.workers.dev/mcp` |
+| REST API | `https://gematria-api.oriel101zer.workers.dev` |
 
 Both need the header `Authorization: Bearer MCON_368` and answer 401 without it.
 
@@ -69,7 +69,7 @@ With `kollel=true`, exact values come before values one away. With a section or 
 Filters for search, combine and year: `method`, `section`, `book`, `words`, `kollel`, `limit`.
 
 ```
-curl -G -H "Authorization: Bearer MCON_368" "__API_URL__/v1/search" --data-urlencode "q=משה"
+curl -G -H "Authorization: Bearer MCON_368" "https://gematria-api.oriel101zer.workers.dev/v1/search" --data-urlencode "q=משה"
 ```
 
 ## MCP tools

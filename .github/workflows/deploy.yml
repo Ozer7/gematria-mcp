@@ -1,6 +1,6 @@
 name: Deploy
 # Run by hand from the Actions tab.
-# Secrets: DATABASE_URL, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.  Variables: API_URL, MCP_URL (ending in /mcp)
+# Secrets: DATABASE_URL, CLOUDFLARE_API_TOKEN
 on:
   workflow_dispatch:
     inputs:
@@ -9,7 +9,6 @@ permissions: { contents: read }
 concurrency: deploy
 env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 jobs:
   database:
     if: inputs.load_database
@@ -38,10 +37,9 @@ jobs:
           printf %s "$DATABASE_URL" | npx wrangler secret put DATABASE_URL
       - name: MCP server
         working-directory: mcp
-        env: { API_URL: "${{ vars.API_URL }}" }
         run: |
           npm ci && npm run check
-          npx wrangler deploy --var "API_URL:$API_URL"
+          npx wrangler deploy
       - name: Test the live servers
-        env: { API: "${{ vars.API_URL }}", MCP: "${{ vars.MCP_URL }}" }
+        env: { API: "https://gematria-api.oriel101zer.workers.dev", MCP: "https://gematria-mcp.oriel101zer.workers.dev/mcp" }
         run: sleep 20 && node test.mjs
