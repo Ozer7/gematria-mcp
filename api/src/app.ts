@@ -274,10 +274,12 @@ export function createApp(deps: (env: any) => Deps) {
     const limit = int(c.req.query('limit'), 'limit', 1, 100) ?? TOP
     const spelled = [...word].map(base).join(''), col = letters === 'first' ? 'initials' : 'finals'
     const rows = await c.get('d').query(
-      `SELECT *, position($1 IN ${col})::int AS at, (count(*) OVER ())::int AS total FROM verses
-       WHERE position($1 IN ${col}) > 0 ORDER BY (position($1 IN ${col}) = 1) DESC, id LIMIT $2`, [spelled, limit])
+      `SELECT *, (count(*) OVER ())::int AS total FROM (
+         SELECT *, position($1 IN ${col})::int AS at, row_number() OVER (PARTITION BY position($1 IN ${col}) = 1 ORDER BY id) AS n
+         FROM verses WHERE position($1 IN ${col}) > 0) x
+       ORDER BY (at = 1 AND n <= 5) DESC, id LIMIT $2`, [spelled, limit])
     return c.json({
-      word, letters, total_verses: rows[0]?.total ?? 0, order: 'Verses where it starts at the first word, then Tanach order',
+      word, letters, total_verses: rows[0]?.total ?? 0, order: 'Up to 5 verses that open with it, then Tanach order',
       matches: rows.map((r) => ({
         text: r.text.split(' ').slice(r.at - 1, r.at - 1 + spelled.length).join(' '),
         source: ref(r), verse_text: r.text_nikud, verse_translation: r.translation,
